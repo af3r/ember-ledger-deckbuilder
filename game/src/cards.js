@@ -37,6 +37,14 @@ export const CARDS = {
   execution:   { name: "Final Entry", cost: 2, kind: "attack", rarity: "rare", art: "⚖", text: "Deal 10 damage. If the enemy has Ember, deal 10 more.", effects: [["damage", 10], ["damageIfEmber", 10]] },
   vault:       { name: "The Vault", cost: 2, kind: "skill", rarity: "rare", art: "⚿", text: "Gain 8 Block and 1 Energy next turn.", effects: [["block", 8], ["energyNext", 1]] },
   wildfire:    { name: "Wildfire", cost: 1, kind: "power", rarity: "rare", art: "♞", text: "Your Ember ticks deal +2 damage.", effects: [["emberBoost", 2]] },
+
+  // --- second printing: chain-friendly pages ---
+  redpen:      { name: "Red Pen", cost: 1, kind: "attack", rarity: "common", art: "✎", text: "Deal 5 damage. Apply 1 Vulnerable.", effects: [["damage", 5], ["vulnerable", 1]] },
+  marginnote:  { name: "Margin Note", cost: 0, kind: "skill", rarity: "common", art: "✐", text: "Draw 1 card. Gain 3 gold.", effects: [["draw", 1], ["gold", 3]] },
+  ashveil:     { name: "Ash Veil", cost: 1, kind: "skill", rarity: "uncommon", art: "☁", text: "Gain 7 Block. Apply 1 Weak to ALL enemies.", effects: [["block", 7], ["weakAll", 1]] },
+  bellows:     { name: "Bellows", cost: 1, kind: "skill", rarity: "uncommon", art: "♨", text: "Apply 2 Ember to ALL enemies.", effects: [["emberAll", 2]] },
+  waxseal:     { name: "Wax Seal", cost: 1, kind: "power", rarity: "uncommon", art: "⬢", text: "Gain 1 Strength and 5 Block.", effects: [["strength", 1], ["block", 5]] },
+  ledgerstorm: { name: "Ledger Storm", cost: 2, kind: "attack", rarity: "rare", art: "ϟ", text: "Deal 7 damage to ALL enemies. Draw 2 cards.", effects: [["damageAll", 7], ["draw", 2]] },
 };
 
 export const STARTER_DECK = [
@@ -78,4 +86,6 @@ export const RELICS = {
   anvil:     { name: "Pocket Anvil", art: "⚒", text: "Start each fight with 1 Strength." },
   candle:    { name: "Stubborn Candle", art: "🕯", text: "Once per run, survive a killing blow at 1 HP." },
   mapcase:   { name: "Map Case", art: "🗺", text: "Rest sites also let you upgrade a card." },
+  bookmark:  { name: "Iron Bookmark", art: "🔖", text: "Start each fight with 1 extra Energy." },
+  hourglass: { name: "Ashen Hourglass", art: "⏳", text: "Balancing the books also heals 2 HP." },
 };

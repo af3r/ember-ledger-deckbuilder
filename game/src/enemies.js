@@ -39,6 +39,16 @@ export const ENEMIES = {
     blurb: "Has read your whole run. Twice.",
     pattern: [["vulnerable", 2], ["attack", 12], ["block", 14], ["attackTimes", [5, 3]], ["buff", 1]],
   },
+  bell: {
+    name: "Bell Warden", hp: [36, 44], hue: 46, shape: "bell",
+    blurb: "Rings once for every late payment.",
+    pattern: [["attack", 9], ["block", 10], ["attackTimes", [4, 2]], ["buff", 1]],
+  },
+  serpent: {
+    name: "Paper Serpent", hp: [26, 32], hue: 120, shape: "serpent",
+    blurb: "A thousand receipts, folded into hunger.",
+    pattern: [["attackTimes", [3, 3]], ["weak", 1], ["attack", 10], ["block", 7]],
+  },
   boss: {
     name: "The Final Balance", hp: [110, 110], hue: 355, shape: "boss",
     blurb: "Every debt, come due at once.",
@@ -64,8 +74,8 @@ export function intentLabel(move, strength = 0) {
 // harder end of the same list.
 export function encounterFor(floor, elite, rng) {
   const early = ["moth", "clerk", "hound"];
-  const mid = ["clerk", "hound", "widow", "arsonist"];
-  const late = ["widow", "golem", "arsonist", "auditor"];
+  const mid = ["clerk", "hound", "widow", "arsonist", "serpent"];
+  const late = ["widow", "golem", "arsonist", "auditor", "bell", "serpent"];
   const pool = floor <= 3 ? early : floor <= 6 ? mid : late;
   const pick = () => pool[Math.floor(rng() * pool.length)];
   if (elite) return floor >= 6 ? ["auditor", pick()] : ["golem", pick()];

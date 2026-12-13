@@ -114,7 +114,7 @@ function startCombat(node) {
     enemies: ids.map((id) => makeEnemy(id, node.floor)),
     drawPile: shuffle(S.deck.map((c) => ({ ...c }))),
     hand: [], discard: [], exhaust: [],
-    energy: 3, maxEnergy: 3, energyNext: 0,
+    energy: 3 + (hasRelic("bookmark") ? 1 : 0), maxEnergy: 3, energyNext: 0, chain: 0,
     block: hasRelic("brasskey") ? 4 : 0,
     strength: hasRelic("anvil") ? 1 : 0,
     weak: 0, vulnerable: 0, emberBoost: 0,
@@ -223,6 +223,17 @@ function playCard(card, targetUid) {
     }
   }
   log(`Played ${def.name}${card.up ? "+" : ""}.`);
+  // Balanced Books: every third card in a turn pays for itself — the
+  // clerk's rhythm rewards sequencing cheap pages into a finisher.
+  c.chain++;
+  if (c.chain % 3 === 0 && livingEnemies().length > 0) {
+    c.energy += 1;
+    drawCards(1);
+    if (hasRelic("hourglass")) heal(2);
+    addFloater("player", "⚖ Balanced!", "heal");
+    log("Balanced books! +1 Energy, draw 1.");
+    sfx.coin();
+  }
   render();
   checkCombatEnd();
 }
@@ -275,6 +286,7 @@ function endTurn() {
     if (S.hp <= 0) return gameOver();
     if (livingEnemies().length === 0) return checkCombatEnd();
     c.turn++;
+    c.chain = 0;
     c.block = 0;
     c.energy = c.maxEnergy + c.energyNext;
     c.energyNext = 0;
@@ -402,6 +414,27 @@ const EVENTS = [
       { label: "Keep climbing", apply: () => {} },
     ],
   },
+  {
+    title: "The Bell That Owes",
+    body: "A great brass bell hangs over a stair that should not exist. Its rope is a column of figures, and somewhere in the column is your salary, three years late.",
+    choices: [
+      { label: "Ring it once (+60 gold, lose 8 HP)", apply: () => { S.hp -= 8; gainGold(60); } },
+      { label: "Muffle it with a page (add Bellows, heal 5)", apply: () => { S.deck.push(newCard("bellows")); heal(5); } },
+      { label: "Let it keep its secret", apply: () => {} },
+    ],
+  },
+  {
+    title: "A Serpent of Receipts",
+    body: "It uncoils from a drawer, every scale a receipt, every receipt stamped PAID. It looks at your deck the way weather looks at a roof.",
+    choices: [
+      { label: "Feed it a page (remove a card, +8 max HP)", apply: () => {
+        if (S.deck.length > 5) S.deck.splice(rand(S.deck.length), 1);
+        S.maxHp += 8; S.hp += 8;
+      } },
+      { label: "Read its scales (add Ledger Storm)", apply: () => S.deck.push(newCard("ledgerstorm")) },
+      { label: "Back away slowly", apply: () => {} },
+    ],
+  },
 ];
 
 function openEvent() {
@@ -439,26 +472,61 @@ function cardHtml(card, { action = "card", extra = "", disabled = false } = {}) 
 }
 
 function enemyArt(enemy) {
-  const h = enemy.hue;
-  const eyes = enemy.shape === "boss" ? 3 : 2;
+  const h = enemy.hue, sh = enemy.shape;
+  const dark = `hsl(${h} 45% 24%)`, mid = `hsl(${h} 48% 36%)`, lite = `hsl(${h} 55% 52%)`;
+  const eyes = sh === "boss" ? 3 : 2;
   let eyeSvg = "";
   for (let i = 0; i < eyes; i++) {
-    const x = 50 + (i - (eyes - 1) / 2) * 22;
-    eyeSvg += `<circle cx="${x}" cy="46" r="5" fill="#ffd98a"/><circle cx="${x}" cy="46" r="2.2" fill="#1a0f0a"/>`;
+    const x = 60 + (i - (eyes - 1) / 2) * 24;
+    eyeSvg += `<circle cx="${x}" cy="52" r="6.5" fill="#ffd98a"/><circle cx="${x}" cy="52" r="2.8" fill="#1a0f0a"/><circle cx="${x + 2}" cy="49" r="1.4" fill="#fff7e0"/>`;
   }
-  const wings = enemy.shape === "moth" || enemy.shape === "widow"
-    ? `<ellipse cx="22" cy="52" rx="20" ry="30" fill="hsl(${h} 45% 32%)" transform="rotate(-24 22 52)"/>
-       <ellipse cx="78" cy="52" rx="20" ry="30" fill="hsl(${h} 45% 32%)" transform="rotate(24 78 52)"/>` : "";
-  const horns = enemy.shape === "boss" || enemy.shape === "hound"
-    ? `<path d="M34 26 L24 6 L44 18 Z" fill="hsl(${h} 55% 38%)"/><path d="M66 26 L76 6 L56 18 Z" fill="hsl(${h} 55% 38%)"/>` : "";
-  const hat = enemy.shape === "clerk" || enemy.shape === "auditor"
-    ? `<rect x="32" y="8" width="36" height="18" rx="3" fill="hsl(${h} 40% 26%)"/><rect x="26" y="24" width="48" height="5" rx="2" fill="hsl(${h} 40% 20%)"/>` : "";
-  return `<svg class="enemy-art" viewBox="0 0 100 104" aria-hidden="true">
-    ${wings}${horns}${hat}
-    <path d="M50 16 C72 16 82 38 80 62 C78 86 66 100 50 100 C34 100 22 86 20 62 C18 38 28 16 50 16 Z" fill="hsl(${h} 42% 30%)"/>
-    <path d="M50 24 C66 24 74 42 73 60 C72 80 62 92 50 92 C38 92 28 80 27 60 C26 42 34 24 50 24 Z" fill="hsl(${h} 48% 40%)"/>
-    ${eyeSvg}
-    <path d="M38 68 Q50 ${enemy.shape === "boss" ? 60 : 74} 62 68" stroke="#1a0f0a" stroke-width="3" fill="none" stroke-linecap="round"/>
+  // Each resident of the archive gets its own silhouette and props, drawn
+  // as layered SVG so the bestiary reads at a glance across the table.
+  const behind = {
+    moth: `<ellipse cx="26" cy="58" rx="24" ry="38" fill="${dark}" transform="rotate(-26 26 58)"/><ellipse cx="94" cy="58" rx="24" ry="38" fill="${dark}" transform="rotate(26 94 58)"/><circle cx="24" cy="46" r="7" fill="none" stroke="${lite}" stroke-width="3"/><circle cx="96" cy="46" r="7" fill="none" stroke="${lite}" stroke-width="3"/><path d="M52 22 Q40 4 28 6 M68 22 Q80 4 92 6" stroke="${lite}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    widow: `<path d="M34 40 L8 22 M32 62 L4 58 M34 84 L10 100 M86 40 L112 22 M88 62 L116 58 M86 84 L110 100" stroke="${dark}" stroke-width="5" stroke-linecap="round"/><path d="M38 18 Q60 2 82 18 L88 66 Q60 50 32 66 Z" fill="hsl(${h} 40% 16%)" opacity="0.85"/>`,
+    hound: `<path d="M38 30 L26 4 L52 18 Z" fill="${dark}"/><path d="M82 30 L94 4 L68 18 Z" fill="${dark}"/><path d="M14 96 Q2 78 12 62" stroke="${mid}" stroke-width="7" fill="none" stroke-linecap="round"/>`,
+    boss: `<path d="M36 26 L22 2 L50 16 Z" fill="${dark}"/><path d="M84 26 L98 2 L70 16 Z" fill="${dark}"/><path d="M10 34 H110 M18 34 L8 58 H28 Z M102 34 L92 58 H112 Z" stroke="#c9a24d" stroke-width="3.5" fill="rgba(201,162,77,.25)"/>`,
+    serpent: `<path d="M16 104 Q60 84 104 104 Q96 118 60 116 Q24 118 16 104Z" fill="${dark}"/><path d="M28 96 Q60 78 92 96" stroke="${lite}" stroke-width="3" fill="none" stroke-dasharray="5 5"/>`,
+    bell: `<rect x="52" y="0" width="16" height="14" rx="4" fill="${dark}"/><path d="M60 12 Q92 22 90 62 L98 92 H22 L30 62 Q28 22 60 12Z" fill="${mid}"/><path d="M22 92 H98" stroke="#c9a24d" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="104" r="8" fill="#c9a24d"/>`,
+  }[sh] || "";
+  const front = {
+    clerk: `<path d="M54 78 L60 92 L66 78 L62 70 H58Z" fill="#7a2436"/><rect x="76" y="76" width="26" height="16" rx="2" fill="#f3e5c8" transform="rotate(10 89 84)"/><text x="89" y="88" font-size="9" text-anchor="middle" fill="#b8322c" font-weight="bold" transform="rotate(10 89 84)">LATE</text>`,
+    auditor: `<circle cx="48" cy="52" r="12" fill="none" stroke="#e8dcc0" stroke-width="3"/><circle cx="72" cy="52" r="12" fill="none" stroke="#e8dcc0" stroke-width="3"/><path d="M60 52 H60" stroke="#e8dcc0" stroke-width="3"/><rect x="38" y="84" width="44" height="26" rx="3" fill="#243b4a"/><path d="M60 84 V110" stroke="#c9a24d" stroke-width="3"/>`,
+    golem: `<rect x="34" y="66" width="52" height="14" rx="2" fill="${dark}"/><rect x="34" y="84" width="52" height="14" rx="2" fill="${dark}"/><circle cx="60" cy="73" r="3.5" fill="#c9a24d"/><circle cx="60" cy="91" r="3.5" fill="#c9a24d"/>`,
+    arsonist: `<path d="M44 24 Q38 4 52 12 Q50 0 62 10 Q72 -2 74 14 Q86 8 78 26 Q60 34 44 24Z" fill="#ff8a3c"/><path d="M88 84 L104 66" stroke="#c9a24d" stroke-width="4" stroke-linecap="round"/><circle cx="106" cy="63" r="6" fill="#ffc46b"/>`,
+    hound: `<ellipse cx="60" cy="72" rx="17" ry="12" fill="${lite}"/><circle cx="60" cy="66" r="5" fill="#1a0f0a"/><path d="M48 80 L52 88 L56 80 M64 80 L68 88 L72 80" fill="#fff7e0"/>`,
+    moth: `<path d="M44 84 Q60 94 76 84" stroke="${lite}" stroke-width="3" fill="none" stroke-dasharray="4 4"/>`,
+    widow: `<circle cx="60" cy="84" r="5" fill="#d64545"/><path d="M60 74 V94 M50 84 H70" stroke="#d64545" stroke-width="3"/>`,
+    serpent: `<path d="M60 76 L60 90 M60 90 L52 98 M60 90 L68 98" stroke="#d64545" stroke-width="3.5" stroke-linecap="round"/>`,
+    boss: `<path d="M40 84 H80" stroke="#c9a24d" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="96" r="6" fill="none" stroke="#c9a24d" stroke-width="3"/>`,
+  }[sh] || "";
+  const hat = sh === "clerk" || sh === "auditor"
+    ? `<rect x="40" y="6" width="40" height="20" rx="3" fill="${dark}"/><rect x="32" y="24" width="56" height="6" rx="3" fill="hsl(${h} 40% 16%)"/>` : "";
+  const body = sh === "bell" ? "" :
+    `<path d="M60 18 C86 18 98 44 96 72 C94 100 80 116 60 116 C40 116 26 100 24 72 C22 44 34 18 60 18Z" fill="${mid}"/>
+     <path d="M60 28 C78 28 88 48 87 70 C86 92 74 106 60 106 C46 106 34 92 33 70 C32 48 42 28 60 28Z" fill="${lite}" opacity="0.55"/>`;
+  const mouth = sh === "hound" || sh === "bell" ? "" :
+    `<path d="M46 76 Q60 ${sh === "boss" ? 68 : 84} 74 76" stroke="#1a0f0a" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+  return `<svg class="enemy-art" viewBox="0 0 120 122" aria-hidden="true">
+    <ellipse cx="60" cy="116" rx="38" ry="6" fill="rgba(0,0,0,.5)"/>
+    ${behind}${body}${hat}${eyeSvg}${mouth}${front}
+  </svg>`;
+}
+
+function playerArt() {
+  return `<svg class="player-svg" viewBox="0 0 120 122" aria-hidden="true">
+    <ellipse cx="60" cy="116" rx="36" ry="6" fill="rgba(0,0,0,.5)"/>
+    <path d="M60 30 C82 30 92 52 90 78 C88 102 76 116 60 116 C44 116 32 102 30 78 C28 52 38 30 60 30Z" fill="#2e4a52"/>
+    <path d="M60 40 C74 40 82 56 81 76 C80 94 71 106 60 106 C49 106 40 94 39 76 C38 56 46 40 60 40Z" fill="#3d6470"/>
+    <rect x="42" y="14" width="36" height="18" rx="3" fill="#1d3238"/><rect x="34" y="30" width="52" height="6" rx="3" fill="#14242a"/>
+    <circle cx="49" cy="60" r="5.5" fill="#ffd98a"/><circle cx="71" cy="60" r="5.5" fill="#ffd98a"/>
+    <circle cx="49" cy="60" r="2.4" fill="#1a0f0a"/><circle cx="71" cy="60" r="2.4" fill="#1a0f0a"/>
+    <path d="M50 78 Q60 84 70 78" stroke="#1a0f0a" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <rect x="88" y="66" width="7" height="26" rx="2" fill="#f3e5c8"/>
+    <path d="M91.5 48 Q99 58 91.5 66 Q84 58 91.5 48Z" fill="#ffab5e"/>
+    <circle cx="91.5" cy="58" r="13" fill="rgba(255,171,94,.22)"/>
+    <path d="M46 92 L60 104 L74 92 L68 86 H52Z" fill="#7a2436"/>
   </svg>`;
 }
 
@@ -496,6 +564,7 @@ function renderTitle() {
     <p class="howto">Climb <b>10 floors</b> of branching rooms. Draft cards after every fight,
     watch what the enemies <b>intend</b> to do, spend your <b>3 energy</b> wisely,
     and settle the Final Balance at the top. Death ends the run.</p>
+    <div class="feature-row"><span>31 cards</span><span>10 enemies + boss</span><span>10 relics</span><span>Ember burn stacks</span><span>⚖ chain combos</span><span>5 events</span><span>seeded runs</span></div>
     <div class="title-cards">
       ${["strike", "kindling", "bonfire"].map((id) => cardHtml(newCard(id), { action: "none" })).join("")}
     </div>
@@ -554,9 +623,10 @@ function renderCombat() {
   const playerFloaters = c.floaters.filter((f) => f.target === "player")
     .map((f) => `<span class="floater ${f.cls}">${esc(f.text)}</span>`).join("");
   return `${topBar()}<main class="combat-screen">
+    <div class="floor-banner"><span>Floor ${S.floor} of ${FLOORS}</span><b>${c.boss ? "⚖ The Final Balance" : c.elite ? "♛ Elite of the stacks" : "⚔ Among the burning shelves"}</b><span>Ember ticks at their turn · 3rd card balances the books</span></div>
     <section class="battlefield">
       <div class="player-panel">
-        <div class="player-art">🕯</div>
+        <div class="player-art">${playerArt()}</div>
         <div class="player-name">The Night Clerk</div>
         ${playerFloaters}
         <div class="hpbar big"><div class="hpfill" style="width:${(S.hp / S.maxHp) * 100}%"></div><span class="hptext">♥ ${S.hp}/${S.maxHp}</span></div>
@@ -567,6 +637,7 @@ function renderCombat() {
           <span title="Discard pile">♻ Discard ${c.discard.length}</span>
           <span title="Exhausted">✕ Exhaust ${c.exhaust.length}</span>
         </div>
+        <div class="chain" title="Every 3rd card this turn: +1 Energy, draw 1">⚖ Books ${"●".repeat(c.chain % 3)}${"○".repeat(3 - (c.chain % 3))}<span>${c.chain % 3}/3 to balance</span></div>
         <div class="turn-label">Turn ${c.turn} · Floor ${S.floor}${c.elite ? " · Elite" : ""}${c.boss ? " · Boss" : ""}</div>
         <button class="primary end-turn" data-action="end-turn" ${c.busy ? "disabled" : ""}>End turn (E) ➤</button>
         ${targeting ? `<div class="target-hint">Choose a target…</div>` : ""}
@@ -801,12 +872,12 @@ function setupShot(kind) {
   startCombat(node);
   // A mid-fight hand that shows the plan: ember, vulnerable, a finisher.
   const c = S.combat;
-  c.hand = [newCard("kindling"), newCard("audit"), newCard("flurry", true), newCard("guard"), newCard("bonfire")];
-  c.energy = 3; c.block = 9; c.strength = 1; c.turn = 3;
+  c.hand = [newCard("kindling"), newCard("redpen"), newCard("flurry", true), newCard("bellows"), newCard("ledgerstorm")];
+  c.energy = 3; c.block = 9; c.strength = 1; c.turn = 3; c.chain = 2;
   if (c.enemies[0]) { c.enemies[0].ember = 3; c.enemies[0].vulnerable = 2; c.enemies[0].hp = Math.max(6, c.enemies[0].hp - 14); }
   if (c.enemies[1]) { c.enemies[1].ember = 1; c.enemies[1].hp = Math.max(5, c.enemies[1].hp - 8); }
   log("Played Kindling. The stacks catch.");
-  log("Chief Auditor is watching your hand.");
+  log("One more card balances the books.");
   if (kind === "reward") {
     S.reward = { gold: 41, choices: ["inferno", "secondwind", "wildfire"], relic: "candle", elite: true };
     S.combat = null;
