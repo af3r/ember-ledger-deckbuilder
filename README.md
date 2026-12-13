@@ -11,9 +11,10 @@ every fight, until the Final Balance waits at the top with its book open.
 
 The hook is Ember: stack it on an enemy and it ticks down at the start of their
 turn, so a cheap Kindling now is a kill two turns from now while you spend your
-energy on Block. Enemies always show their intent, so the game is about reading
-the next move and deciding what you can afford to let through. 25 cards, 8
-enemies plus the boss, 8 relics, card upgrades, a shop that tears pages out of
+energy on Block. Every third card you play in a turn balances the books:
++1 Energy and a draw, so cheap pages sequence into a finisher. Enemies always show their intent, so the game is about reading
+the next move and deciding what you can afford to let through. 31 cards, 10
+enemies plus the boss, 10 relics, 5 events, card upgrades, a shop that tears pages out of
 your deck, and events that are mostly bad ideas with good prices.
 
 ## Play it
